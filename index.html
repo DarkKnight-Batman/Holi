@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ultimate Team Holi Bash</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Poppins', sans-serif;
+            margin: 0;
+            overflow: hidden;
+            background: #ffffff;
+            user-select: none;
+            cursor: crosshair;
+        }
+
+        canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            z-index: 1;
+        }
+
+        .ui-layer {
+            position: relative;
+            z-index: 10;
+            pointer-events: none;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 2rem;
+        }
+
+        .interactive { pointer-events: auto; }
+
+        .vibrate { animation: vibrate 0.1s linear infinite; }
+        @keyframes vibrate {
+            0% { transform: translate(0); }
+            25% { transform: translate(-3px, 3px); }
+            50% { transform: translate(3px, -3px); }
+            75% { transform: translate(-3px, -3px); }
+            100% { transform: translate(0); }
+        }
+
+        .gradient-text {
+            background: linear-gradient(to right, #ff0055, #ffdd00, #00ffaa, #0088ff, #cc00ff);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-size: 400% 400%;
+            animation: moveGradient 5s ease infinite;
+        }
+
+        @keyframes moveGradient {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        .color-palette {
+            display: grid;
+            grid-template-columns: repeat(6, 1fr);
+            gap: 8px;
+        }
+
+        .color-swatch {
+            width: 35px;
+            height: 35px;
+            border-radius: 50%;
+            border: 2px solid white;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+
+        .color-swatch:hover { transform: scale(1.2) rotate(15deg); }
+        .active-color { border: 3px solid #000; transform: scale(1.1); }
+
+        .wish-popup {
+            position: fixed;
+            pointer-events: none;
+            font-weight: 900;
+            font-size: 2rem;
+            color: white;
+            text-shadow: 2px 2px 10px rgba(0,0,0,0.5);
+            z-index: 5;
+            animation: floatUp 2s ease-out forwards;
+        }
+
+        @keyframes floatUp {
+            0% { transform: translateY(0) scale(0.5); opacity: 1; }
+            100% { transform: translateY(-200px) scale(1.5); opacity: 0; }
+        }
+
+        .mode-btn {
+            transition: all 0.3s ease;
+        }
+        .mode-btn.active {
+            background: #000 !important;
+            color: #fff !important;
+            transform: scale(1.05);
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="holiCanvas"></canvas>
+
+    <div class="ui-layer">
+        <!-- Header -->
+        <div class="flex flex-col items-center">
+            <div class="card interactive bg-white/80 backdrop-blur-md p-6 rounded-3xl shadow-2xl text-center border-b-4 border-pink-500">
+                <h1 class="text-5xl font-black gradient-text uppercase tracking-tighter">Bura Na Mano, Holi Hai!</h1>
+                <p class="text-gray-600 font-bold mt-1">Spread the virtual colors of joy with the team! 🎨</p>
+            </div>
+        </div>
+
+        <!-- Controls Bottom -->
+        <div class="flex flex-col md:flex-row gap-6 items-center justify-between interactive">
+            
+            <!-- Color Selection -->
+            <div class="bg-white/90 backdrop-blur-md p-4 rounded-3xl shadow-xl">
+                <p class="text-[10px] font-bold text-gray-400 mb-2 uppercase text-center">Pick Your Gulaal</p>
+                <div class="color-palette" id="palette">
+                    <!-- JS populated -->
+                </div>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="flex gap-3 bg-white/90 backdrop-blur-md p-4 rounded-full shadow-xl">
+                <button onclick="setMode('splash')" id="btn-splash" class="mode-btn active px-6 py-3 rounded-full font-bold bg-pink-100 text-pink-600 flex items-center gap-2">
+                    💧 Splash
+                </button>
+                <button onclick="setMode('spray')" id="btn-spray" class="mode-btn px-6 py-3 rounded-full font-bold bg-blue-100 text-blue-600 flex items-center gap-2">
+                    🔫 Pichkari
+                </button>
+                <button onclick="sendWish()" class="px-6 py-3 rounded-full font-bold bg-orange-500 text-white shadow-lg hover:bg-orange-600 transition">
+                    ✨ Send Wish
+                </button>
+                <button onclick="megaBlast()" class="px-6 py-3 rounded-full font-bold bg-red-600 text-white animate-pulse">
+                    💥 BLAST
+                </button>
+                <button onclick="clearCanvas()" class="px-4 py-3 rounded-full font-bold bg-gray-200 text-gray-600">
+                    🗑️
+                </button>
+            </div>
+
+            <!-- Info -->
+            <div class="hidden lg:block bg-black/80 text-white p-4 rounded-2xl text-xs max-w-xs">
+                <b>HOW TO CELEBRATE:</b><br>
+                1. Pick a color.<br>
+                2. Click to splash or Drag to spray!<br>
+                3. Click "Send Wish" to greet the team.
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('holiCanvas');
+        const ctx = canvas.getContext('2d');
+        const paletteContainer = document.getElementById('palette');
+        
+        let particles = [];
+        let interactionMode = 'splash'; // 'splash' or 'spray'
+        let isDrawing = false;
+        let currentColor = '#FF1493';
+
+        const holiColors = [
+            '#FF1493', '#FF4500', '#FFD700', '#32CD32', '#00BFFF', '#8A2BE2',
+            '#FF6347', '#00FA9A', '#FFFF00', '#00CED1', '#FF00FF', '#7FFF00',
+            '#E91E63', '#9C27B0', '#2196F3', '#4CAF50', '#FFEB3B', '#FF9800'
+        ];
+
+        const holiWishes = [
+            "Happy Holi! 🌈",
+            "Colors of Joy! ✨",
+            "Team Spirit & Colors! 🤝",
+            "Bura Na Mano, Holi Hai! 🎈",
+            "Wishing you a Vibrant Day! 🌸",
+            "Peace, Love & Gulaal! 🕊️",
+            "Stay Colorful! 🎨",
+            "Virtual High Five! ✋",
+            "Sweets, Smiles & Splashes! 🍬"
+        ];
+
+        function init() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // Build Palette
+            holiColors.forEach(color => {
+                const div = document.createElement('div');
+                div.className = `color-swatch ${color === currentColor ? 'active-color' : ''}`;
+                div.style.backgroundColor = color;
+                div.onclick = () => {
+                    currentColor = color;
+                    document.querySelectorAll('.color-swatch').forEach(s => s.classList.remove('active-color'));
+                    div.classList.add('active-color');
+                };
+                paletteContainer.appendChild(div);
+            });
+        }
+
+        class Particle {
+            constructor(x, y, color, size, vx, vy, life = 1) {
+                this.x = x;
+                this.y = y;
+                this.color = color;
+                this.size = size;
+                this.vx = vx;
+                this.vy = vy;
+                this.alpha = life;
+                this.decay = Math.random() * 0.02 + 0.01;
+                this.gravity = interactionMode === 'spray' ? 0.05 : 0.15;
+            }
+
+            draw() {
+                ctx.save();
+                ctx.globalAlpha = this.alpha;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fillStyle = this.color;
+                ctx.fill();
+                ctx.restore();
+            }
+
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+                this.vy += this.gravity;
+                this.alpha -= this.decay;
+
+                if (this.alpha <= 0.1) {
+                    // Stain the canvas permanently
+                    ctx.save();
+                    ctx.globalAlpha = 0.4;
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y, this.size * 1.8, 0, Math.PI * 2);
+                    ctx.fillStyle = this.color;
+                    ctx.fill();
+                    ctx.restore();
+                }
+            }
+        }
+
+        function createSplash(x, y, color = currentColor, count = 40) {
+            for (let i = 0; i < count; i++) {
+                const size = Math.random() * 12 + 4;
+                const angle = Math.random() * Math.PI * 2;
+                const speed = Math.random() * 12 + 2;
+                const vx = Math.cos(angle) * speed;
+                const vy = Math.sin(angle) * speed - 2;
+                particles.push(new Particle(x, y, color, size, vx, vy));
+            }
+            shakeScreen();
+        }
+
+        function createSpray(x, y) {
+            for (let i = 0; i < 5; i++) {
+                const size = Math.random() * 6 + 2;
+                const vx = (Math.random() - 0.5) * 8;
+                const vy = (Math.random() - 0.5) * 8;
+                particles.push(new Particle(x, y, currentColor, size, vx, vy, 0.8));
+            }
+        }
+
+        function sendWish() {
+            const wish = holiWishes[Math.floor(Math.random() * holiWishes.length)];
+            const x = Math.random() * (window.innerWidth - 200) + 100;
+            const y = Math.random() * (window.innerHeight - 200) + 100;
+            
+            const div = document.createElement('div');
+            div.className = 'wish-popup';
+            div.innerText = wish;
+            div.style.left = x + 'px';
+            div.style.top = y + 'px';
+            div.style.color = holiColors[Math.floor(Math.random() * holiColors.length)];
+            document.body.appendChild(div);
+            
+            createSplash(x, y, div.style.color, 20);
+            setTimeout(() => div.remove(), 2000);
+        }
+
+        function megaBlast() {
+            for (let i = 0; i < 20; i++) {
+                setTimeout(() => {
+                    const x = Math.random() * canvas.width;
+                    const y = Math.random() * canvas.height;
+                    const color = holiColors[Math.floor(Math.random() * holiColors.length)];
+                    createSplash(x, y, color, 60);
+                }, i * 80);
+            }
+        }
+
+        function shakeScreen() {
+            document.body.classList.add('vibrate');
+            setTimeout(() => document.body.classList.remove('vibrate'), 150);
+        }
+
+        function animate() {
+            particles.forEach((p, i) => {
+                p.update();
+                p.draw();
+                if (p.alpha <= 0) particles.splice(i, 1);
+            });
+            requestAnimationFrame(animate);
+        }
+
+        function setMode(mode) {
+            interactionMode = mode;
+            document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+            document.getElementById('btn-' + mode).classList.add('active');
+        }
+
+        function clearCanvas() {
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            particles = [];
+        }
+
+        // Event Listeners
+        window.addEventListener('mousedown', (e) => {
+            if (e.target.tagName === 'CANVAS') {
+                isDrawing = true;
+                if (interactionMode === 'splash') createSplash(e.clientX, e.clientY);
+            }
+        });
+
+        window.addEventListener('mousemove', (e) => {
+            if (isDrawing && interactionMode === 'spray') {
+                createSpray(e.clientX, e.clientY);
+            }
+        });
+
+        window.addEventListener('mouseup', () => isDrawing = false);
+
+        // Mobile support
+        window.addEventListener('touchstart', (e) => {
+            if (e.target.tagName === 'CANVAS') {
+                isDrawing = true;
+                const t = e.touches[0];
+                if (interactionMode === 'splash') createSplash(t.clientX, t.clientY);
+            }
+        });
+        window.addEventListener('touchmove', (e) => {
+            if (isDrawing && interactionMode === 'spray') {
+                const t = e.touches[0];
+                createSpray(t.clientX, t.clientY);
+            }
+        });
+        window.addEventListener('touchend', () => isDrawing = false);
+
+        window.addEventListener('resize', init);
+
+        init();
+        animate();
+
+        // Welcome blast
+        setTimeout(megaBlast, 500);
+    </script>
+</body>
+</html>
